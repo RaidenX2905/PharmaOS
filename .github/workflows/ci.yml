@@ -1,0 +1,40 @@
+name: PharmaOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest flake8
+
+      - name: Syntax and lint check
+        run: |
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      - name: Run pytest suite
+        run: |
+          PYTHONPATH=. pytest -v
+
+      - name: Streamlit headless smoke test
+        run: |
+          python -c "import database, auth, inventory_forecasting, drug_interactions; db = database.DatabaseManager(':memory:'); print('Smoke OK')"

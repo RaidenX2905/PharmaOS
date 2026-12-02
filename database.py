@@ -1,10 +1,14 @@
 import sqlite3
-import streamlit as st
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 import os
 import json
+
+from db.connection import create_connection, configure_wal_mode, transaction
+from db.schema import create_tables
+from db.seed import seed_default_data
+from db.inventory_ops import dispense_stock_fefo, update_stock_atomic, get_expiring_batches
 
 
 class DatabaseManager:
@@ -13,19 +17,44 @@ class DatabaseManager:
         self.init_database()
 
     def get_connection(self):
-        """Get database connection with WAL mode, busy timeout, and foreign keys enabled."""
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute("PRAGMA synchronous = NORMAL")
-        conn.execute("PRAGMA busy_timeout = 10000")
-        return conn
+        """Get database connection with foreign keys, normal sync, and busy timeout."""
+        return create_connection(self.db_path)
 
     def init_database(self):
-        """Initialize database with all required tables"""
-        conn = self.get_connection()
-        cursor = conn.cursor()
+        """Initialize database with all required tables, indexes, triggers, and seed data."""
+        configure_wal_mode(self.db_path)
+        with transaction(self.db_path) as conn:
+            cursor = conn.cursor()
+            create_tables(cursor)
+            seed_default_data(cursor)
+
+    def dispense_fefo(self, drug_name, quantity, reference_number=None, notes=None, department="Pharmacy", user_id="system", allow_expired=False):
+        """Dispense stock using First-Expired-First-Out (FEFO) batch ordering."""
+        return dispense_stock_fefo(
+            self.db_path,
+            drug_name=drug_name,
+            quantity=quantity,
+            reference_number=reference_number,
+            notes=notes,
+            department=department,
+            user_id=user_id,
+            allow_expired=allow_expired,
+        )
+
+    def update_stock_atomic(self, item_id, new_stock, transaction_type="ADJUSTMENT", notes=None, user_id="system"):
+        """Atomically update stock level, rejecting negative stock."""
+        return update_stock_atomic(
+            self.db_path,
+            item_id=item_id,
+            new_stock=new_stock,
+            transaction_type=transaction_type,
+            notes=notes,
+            user_id=user_id,
+        )
+
+    def get_expiring_batches(self, days=30):
+        """Return non-zero stock batches expiring within `days` days."""
+        return get_expiring_batches(self.db_path, days=days)
 
         # Inventory table
         cursor.execute("""
@@ -751,7 +780,6 @@ class DatabaseManager:
         conn.close()
 
     # Dashboard methods
-    @st.cache_data
     def get_dashboard_summary(_self):
         """Single-query snapshot of key inventory metrics for minimal round-trip latency"""
         conn = _self.get_connection()
@@ -773,27 +801,22 @@ class DatabaseManager:
             "value": float(row[3] or 0.0)
         }
 
-    @st.cache_data
     def get_total_inventory_count(_self):
         """Get total number of inventory items"""
         return _self.get_dashboard_summary()["total"]
 
-    @st.cache_data
     def get_low_stock_count(_self):
         """Get count of items below minimum stock level"""
         return _self.get_dashboard_summary()["low"]
 
-    @st.cache_data
     def get_expiring_soon_count(_self):
         """Get count of items expiring within 30 days"""
         return _self.get_dashboard_summary()["expiring"]
 
-    @st.cache_data
     def get_total_inventory_value(_self):
         """Get total value of all inventory items"""
         return _self.get_dashboard_summary()["value"]
 
-    @st.cache_data
     def get_inventory_by_category(_self):
         """Get inventory distribution by category"""
         conn = _self.get_connection()
@@ -807,7 +830,6 @@ class DatabaseManager:
         conn.close()
         return df
 
-    @st.cache_data
     def get_stock_levels(_self):
         """Get current stock levels for all drugs"""
         conn = _self.get_connection()
@@ -821,7 +843,6 @@ class DatabaseManager:
         conn.close()
         return df
 
-    @st.cache_data
     def get_recent_transactions(_self, limit=50):
         """Get recent transactions with details"""
         conn = _self.get_connection()
@@ -869,7 +890,6 @@ class DatabaseManager:
         conn.close()
         return categories
 
-    @st.cache_data(ttl=300)  # Cache for 5 minutes
     def get_filtered_inventory(_self, category_filter, stock_filter, search_term, limit=100000):
         """Get filtered inventory data with optimized query and limit"""
         conn = _self.get_connection()
@@ -1176,7 +1196,6 @@ class DatabaseManager:
                 conn.close()
             return False
 
-    @st.cache_data(ttl=300)  # Cache for 5 minutes
     def get_inventory(_self, limit=5000):
         """Get all inventory items with limit for performance"""
         conn = _self.get_connection()
@@ -1342,7 +1361,6 @@ class DatabaseManager:
         return result[0] if result else 0
 
     # Smart reordering methods
-    @st.cache_data(ttl=3600)  # Cache for 1 hour
     def get_reorder_suggestions_data(_self):
         """Get data needed for reorder suggestions"""
         conn = _self.get_connection()

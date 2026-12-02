@@ -33,3 +33,12 @@ temp/
 # OS
 .DS_Store
 Thumbs.db
+
+# Runtime & local databases
+*.db
+*.db-wal
+*.db-shm
+*.db.backup
+__pycache__/
+.pytest_cache/
+.venv/

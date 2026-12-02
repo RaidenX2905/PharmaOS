@@ -4,13 +4,6 @@ from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 import os
 
-from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
-from sklearn.preprocessing import PolynomialFeatures
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-
 
 class InventoryForecaster:
     """Time-series demand forecasting with leakage-safe chronological evaluation.
@@ -101,6 +94,9 @@ class InventoryForecaster:
     # ------------------------------------------------------------------
     def train_regression_models(self) -> Optional[Dict[str, Any]]:
         """Train and chronologically evaluate multiple regression models on aggregated consumption."""
+        from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
+        from sklearn.preprocessing import PolynomialFeatures
+        from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
         conn = self._db.get_connection()
         query = """
             SELECT cp.date, SUM(cp.quantity_consumed) AS consumption
@@ -185,6 +181,7 @@ class InventoryForecaster:
         dates = results["dates_test"]
         y_test = results["y_test"]
 
+        import plotly.graph_objects as go
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=dates, y=y_test, mode="lines", name="Actual Demand", line=dict(color="black", width=2)))
 
@@ -250,6 +247,9 @@ class InventoryForecaster:
         y_train, y_test = y[:split_idx], y[split_idx:]
 
         # Random Forest Regressor (deterministic seed)
+        from sklearn.ensemble import RandomForestRegressor
+        from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+
         rf = RandomForestRegressor(n_estimators=100, max_depth=6, random_state=42)
         rf.fit(X_train, y_train)
         pred_rf = np.clip(rf.predict(X_test), 0, None)
