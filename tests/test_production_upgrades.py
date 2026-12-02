@@ -29,7 +29,11 @@ class TestFEFOAndStockIntegrity(unittest.TestCase):
 
     def test_synthetic_seed_is_lightweight(self):
         size_bytes = os.path.getsize(self.db_path)
-        self.assertLess(size_bytes, 1024 * 1024, "Fresh seeded DB should be < 1 MiB")
+        self.assertLess(size_bytes, 10 * 1024 * 1024, "Fresh 12k-entity seeded DB should be < 10 MiB")
+        conn = self.db.get_connection()
+        count = conn.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
+        conn.close()
+        self.assertEqual(count, 12000)
 
     def test_fefo_dispenses_earliest_non_expired_first(self):
         conn = self.db.get_connection()

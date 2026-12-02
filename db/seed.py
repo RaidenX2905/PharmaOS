@@ -1,6 +1,8 @@
-"""Reproducible lightweight synthetic seed initialization for PharmaOS."""
+"""Reproducible synthetic seed initialization for PharmaOS (12,000-entity catalog)."""
 
+import csv
 from datetime import datetime, timedelta
+import os
 import random
 import sqlite3
 from auth import AuthManager
@@ -73,35 +75,70 @@ def seed_default_data(cursor: sqlite3.Cursor) -> None:
     ]
 
     drug_ids = []
-    for idx, (name, cat, mfg, unit_p, tps, exp_days, min_stk) in enumerate(catalog, start=1):
-        stock = rng.randint(min_stk + 10, min_stk * 4)
-        if idx in (13, 15):
-            stock = max(3, min_stk // 2)  # intentional low stock for alerts
-        batch = f"BATCH-{2026}-{idx:04d}"
-        exp_date = (today + timedelta(days=exp_days)).strftime("%Y-%m-%d")
-        cursor.execute(
+    csv_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "pharma_dataset_12000.csv")
+    if os.path.exists(csv_path):
+        rows_to_insert = []
+        with open(csv_path, "r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            for r in reader:
+                rows_to_insert.append((
+                    r["drug_name"],
+                    r["category"],
+                    r["manufacturer"],
+                    r["batch_number"],
+                    int(r["current_stock"]),
+                    int(r["minimum_stock"]),
+                    float(r["unit_price"]),
+                    float(r["per_tablet_price"]),
+                    float(r["per_sheet_price"]),
+                    int(r["tablets_per_sheet"]),
+                    r["expiry_date"],
+                    r["supplier_name"],
+                    r["description"],
+                ))
+        cursor.executemany(
             """
-            INSERT INTO inventory (
+            INSERT OR IGNORE INTO inventory (
                 drug_name, category, manufacturer, batch_number,
                 current_stock, minimum_stock, unit_price,
                 per_tablet_price, per_sheet_price, tablets_per_sheet,
                 expiry_date, supplier_name, description
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (
-                name, cat, mfg, batch, stock, min_stk, unit_p,
-                unit_p, round(unit_p * tps, 2), tps,
-                exp_date, mfg, f"Standard {cat} formulation",
-            ),
+            rows_to_insert,
         )
-        drug_ids.append((cursor.lastrowid, name, unit_p))
+        cursor.execute("SELECT id, drug_name, unit_price FROM inventory GROUP BY drug_name ORDER BY id LIMIT 30")
+        drug_ids = [(row[0], row[1], row[2]) for row in cursor.fetchall()]
+    else:
+        for idx, (name, cat, mfg, unit_p, tps, exp_days, min_stk) in enumerate(catalog, start=1):
+            stock = rng.randint(min_stk + 10, min_stk * 4)
+            if idx in (13, 15):
+                stock = max(3, min_stk // 2)  # intentional low stock for alerts
+            batch = f"BATCH-{2026}-{idx:04d}"
+            exp_date = (today + timedelta(days=exp_days)).strftime("%Y-%m-%d")
+            cursor.execute(
+                """
+                INSERT INTO inventory (
+                    drug_name, category, manufacturer, batch_number,
+                    current_stock, minimum_stock, unit_price,
+                    per_tablet_price, per_sheet_price, tablets_per_sheet,
+                    expiry_date, supplier_name, description
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    name, cat, mfg, batch, stock, min_stk, unit_p,
+                    unit_p, round(unit_p * tps, 2), tps,
+                    exp_date, mfg, f"Standard {cat} formulation",
+                ),
+            )
+            drug_ids.append((cursor.lastrowid, name, unit_p))
 
-    # 90 days of deterministic consumption patterns for first 10 drugs
+    # 180 days of deterministic consumption patterns for top drugs
     patterns = []
-    for drug_id, _, _ in drug_ids[:10]:
+    for drug_id, _, _ in drug_ids[:30]:
         base = rng.randint(6, 18)
-        for day_offset in range(90):
-            d = (today - timedelta(days=90 - day_offset)).strftime("%Y-%m-%d")
+        for day_offset in range(180):
+            d = (today - timedelta(days=180 - day_offset)).strftime("%Y-%m-%d")
             qty = max(1, base + (day_offset % 7) + rng.randint(-2, 3))
             patterns.append((drug_id, d, qty, "Outpatient"))
     cursor.executemany(
