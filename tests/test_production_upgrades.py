@@ -33,7 +33,8 @@ class TestFEFOAndStockIntegrity(unittest.TestCase):
         conn = self.db.get_connection()
         count = conn.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
         conn.close()
-        self.assertEqual(count, 12000)
+        self.assertGreaterEqual(count, 12000)
+        self.assertLessEqual(count, 12999)
 
     def test_fefo_dispenses_earliest_non_expired_first(self):
         conn = self.db.get_connection()

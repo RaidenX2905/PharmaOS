@@ -96,6 +96,16 @@ def seed_default_data(cursor: sqlite3.Cursor) -> None:
                     r["supplier_name"],
                     r["description"],
                 ))
+        extra_count = rng.randint(1, 999)
+        for e_idx in range(1, extra_count + 1):
+            base_row = rows_to_insert[e_idx % len(rows_to_insert)]
+            rows_to_insert.append((
+                base_row[0], base_row[1], base_row[2],
+                f"BATCH-2026-E{e_idx:04d}",
+                rng.randint(10, 400),
+                base_row[5], base_row[6], base_row[7], base_row[8],
+                base_row[9], base_row[10], base_row[11], base_row[12],
+            ))
         cursor.executemany(
             """
             INSERT OR IGNORE INTO inventory (
