@@ -322,6 +322,8 @@ class InventoryForecaster:
         if not results:
             return None
 
+        import plotly.graph_objects as go
+
         fig = go.Figure()
         # Historical
         fig.add_trace(go.Scatter(
