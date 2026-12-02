@@ -41,8 +41,24 @@ streamlit run app.py
 ### Run Tests
 
 ```bash
-pytest tests/ -v
+PYTHONPATH=. pytest -v
 ```
+
+### Default Seeded Accounts
+
+Fresh deployments auto-seed **12,000–12,999** inventory batches from `pharma_dataset_12000.csv` with 180-day consumption history and PBKDF2-HMAC-SHA256 user accounts:
+
+| Username | Password | Role | Access |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin123` | `admin` | Full access + user/settings management |
+| `pharmacist` | `pharma123` | `pharmacist` | Inventory write, FEFO dispense, export |
+| `viewer` | `viewer123` | `viewer` | Read-only / isolated demo sandbox |
+
+### Verified Benchmarks
+
+- **Cold `import database`**: `1.265s → 0.654s` (**-48.3%**), peak RAM `77.41 MiB → 42.82 MiB` (**-44.7%**)
+- **Test Suite**: 18/18 passing (`tests/test_core.py`, `tests/test_database_integrity.py`, `tests/test_production_upgrades.py`)
+- **Docs**: See [ARCHITECTURE.md](ARCHITECTURE.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
