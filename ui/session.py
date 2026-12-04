@@ -1,10 +1,21 @@
 """Session isolation, demo-mode sandboxing, and RBAC helpers for Streamlit UI."""
 
 import os
-import shutil
+import sqlite3
 import tempfile
 import streamlit as st
 from auth import AuthManager
+
+
+def _backup_sqlite_db(src_path: str, dst_path: str) -> None:
+    """Create a consistent WAL-safe snapshot using SQLite's online backup API."""
+    src_conn = sqlite3.connect(src_path, timeout=10.0)
+    dst_conn = sqlite3.connect(dst_path, timeout=10.0)
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
 
 
 def get_session_db_path(base_db_path: str = "pharma_inventory.db") -> str:
@@ -20,11 +31,24 @@ def get_session_db_path(base_db_path: str = "pharma_inventory.db") -> str:
             demo_db = tmp.name
             tmp.close()
             if os.path.exists(base_db_path):
-                shutil.copy2(base_db_path, demo_db)
+                _backup_sqlite_db(base_db_path, demo_db)
             st.session_state["demo_db_path"] = demo_db
         return demo_db
 
     return base_db_path
+
+
+def cleanup_demo_db() -> None:
+    """Remove any session-scoped demo database files."""
+    demo_db = st.session_state.pop("demo_db_path", None)
+    if demo_db:
+        for ext in ("", "-wal", "-shm"):
+            p = demo_db + ext
+            if os.path.exists(p):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
 
 
 def can_modify_inventory() -> bool:
